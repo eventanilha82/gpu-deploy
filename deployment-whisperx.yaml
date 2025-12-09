@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whisperx
+  namespace: llm
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: whisperx
+  template:
+    metadata:
+      labels:
+        app: whisperx
+    spec:
+      runtimeClassName: nvidia
+      containers:
+        - name: whisperx
+          image: <seu-registry>/whisperx-fastapi:latest
+          ports:
+            - containerPort: 9000
+
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "all"
+            - name: TRANSFORMERS_CACHE
+              value: "/cache"
+            - name: HF_HOME
+              value: "/cache"
+
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9000
+            periodSeconds: 5
+            initialDelaySeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+              cpu: "8"
+              memory: "24Gi"
+            requests:
+              nvidia.com/gpu: 1
+              cpu: "4"
+              memory: "16Gi"
+
+      volumes:
+        - name: cache
+          emptyDir: {}

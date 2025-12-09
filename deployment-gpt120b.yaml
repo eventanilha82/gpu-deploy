@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpt-oss-120b
+  namespace: llm
+  labels:
+    app: gptoss-120b
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gptoss-120b
+  template:
+    metadata:
+      labels:
+        app: gptoss-120b
+    spec:
+      restartPolicy: Always
+      runtimeClassName: nvidia
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai:v0.12.0
+        imagePullPolicy: Always
+        command: ["vllm", "serve"]
+        args:
+          - "openai/gpt-oss-120b"
+          - "--tensor-parallel-size=4"
+          - "--async-scheduling"
+          - "--no-enable-prefix-caching"
+          - "--max-cudagraph-capture-size=2048"
+          - "--max-num-batched-tokens=8192"
+          - "--stream-interval=20"
+          - "--gpu-memory-utilization=0.90"
+          - "--tool-call-parser=openai"
+          - "--enable-auto-tool-choice"
+          - "--port=8000"
+        env:
+          - name: HF_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: hf-token
+                key: HF_TOKEN
+        readinessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 90
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 3
+        resources:
+          limits:
+            nvidia.com/gpu: 4
+            cpu: "24"
+            memory: "96Gi"
+          requests:
+            nvidia.com/gpu: 4
+            cpu: "16"
+            memory: "64Gi"
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /root/.cache/huggingface
+      volumes:
+        - name: hf-cache
+          emptyDir: {}
